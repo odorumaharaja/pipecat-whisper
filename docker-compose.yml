@@ -1,0 +1,42 @@
+services:
+  https-portal:
+    image: steveltn/https-portal:1
+    container_name: https-portal
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAINS: "${DOMAINS:-hogehoge.local -> http://pipecat-whisper-app:7860, 192.168.1.100 -> http://pipecat-whisper-app:7860, localhost -> http://pipecat-whisper-app:7860}"
+      STAGE: "${STAGE:-local}"
+      WEBSOCKET: "true"
+    volumes:
+      - https-portal-data:/var/lib/https-portal
+    restart: unless-stopped
+    depends_on:
+      - pipecat-whisper
+
+  pipecat-whisper:
+    build: .
+    container_name: pipecat-whisper-app
+    ports:
+      - "7860:7860"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=7860
+      - WHISPER_MODEL=${WHISPER_MODEL:-turbo}
+      - WHISPER_DEVICE=${WHISPER_DEVICE:-cuda}
+      - WHISPER_COMPUTE_TYPE=${WHISPER_COMPUTE_TYPE:-float16}
+      - HF_HOME=/app/models
+    volumes:
+      - ./models:/app/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  https-portal-data:
