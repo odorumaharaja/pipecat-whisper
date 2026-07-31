@@ -4,6 +4,10 @@ import logging
 import os
 from pathlib import Path
 
+# Enable offline mode for Hugging Face Hub to prevent external network calls/downloads
+os.environ["HF_HUB_OFFLINE"] = "1"
+os.environ["TRANSFORMERS_OFFLINE"] = "1"
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles

@@ -11,7 +11,7 @@
   --danger-glow: rgba(239, 68, 68, 0.35);
   --success-color: #10b981;
   --warning-color: #f59e0b;
-  --font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 * {
