@@ -36,6 +36,8 @@ ENV WHISPER_DEVICE=cuda
 ENV WHISPER_COMPUTE_TYPE=float16
 ENV HF_HOME=/app/models
 
+VOLUME ["/app/src"]
+
 EXPOSE 7860
 
 CMD ["uv", "run", "python", "src/server.py"]

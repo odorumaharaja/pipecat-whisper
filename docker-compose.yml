@@ -29,6 +29,7 @@ services:
       - HF_HOME=/app/models
     volumes:
       - ./models:/app/models
+      - ./src:/app/src
     deploy:
       resources:
         reservations:
