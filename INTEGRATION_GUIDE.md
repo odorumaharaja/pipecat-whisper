@@ -1,162 +1,109 @@
-# 独自 WebUI へのリアルタイム音声認識機能 組み込みガイド
+# 独自 WebUI へのリアルタイム音声認識機能 組み込みガイド (Pipecat JS Client SDK 準拠)
 
-本プロジェクトの [src/static/app.js](file:///home/dmng/pipecat-whisper/src/static/app.js) の処理をベースに、独自の WebUI や外部ページへ音声認識機能を組み込む方法のガイドです。
+本プロジェクトの [src/static/pipecat-client.js](file:///home/dmng/pipecat-whisper/src/static/pipecat-client.js) および [src/static/app.js](file:///home/dmng/pipecat-whisper/src/static/app.js) の処理をベースに、公式 [Pipecat JS SDK (Overview)](https://docs.pipecat.ai/api-reference/client/js/overview) 準拠の構造で独自の WebUI や外部ページへ音声認識機能を組み込む方法のガイドです。
 
 ---
 
-## 1. 組み込みのポイント (`src/static/app.js` の構成)
+## 1. 組み込みのポイント (`PipecatClient` & `WebSocketTransport`)
 
-[src/static/app.js](file:///home/dmng/pipecat-whisper/src/static/app.js) は以下の4つの主要関数で構成されています：
+本構成では、Pipecat クライアントアーキテクチャに準拠した以下の 2 つのクラスを使用します。
 
-1. **`connectWebSocket()`**: WebSocket サーバーへ接続し、認識結果メッセージを受信
-2. **`startRecording()`**: マイク入力の取得と 16kHz 16-bit PCM データの送信
-3. **`stopRecording()`**: マイク録音の停止とリソース解放
-4. **`convertFloat32ToInt16()`**: 音声データを PCM16 フォーマットへ変換
+1. **`WebSocketTransport`**: WebSocket 接続、自動再接続、`AudioContext` によるマイク入力（16kHz 16-bit PCM バイナリ送信）、ステータス管理を担当
+2. **`PipecatClient`**: トランスポート管理、コールバック登録（`onConnected`, `onDisconnected`, `onTransportStateChanged`, `onTranscription`, `onError`）、マイクコントロールを担当
+
+※ ローカル環境での実行保証のため、外部 CDN やリモート Package のダウンロードを行わず、[src/static/pipecat-client.js](file:///home/dmng/pipecat-whisper/src/static/pipecat-client.js) を読み込むか、ローカルモジュールとして組み込んで利用します。
 
 ---
 
 ## 2. 実際コードによる取り込み手順
 
-### 2.1 WebSocket 接続処理 (`connectWebSocket`)
+### 2.1 HTML へのスクリプト読み込み
 
-WebSocket サーバーへ接続します。**WebUI の配信サーバーと音声認識サーバーのアドレスが異なる場合**は、`wsUrl` を別サーバーのアドレスに変更します。
+```html
+<!-- Pipecat JS Client SDK (ローカル完結版) -->
+<script src="/static/pipecat-client.js"></script>
+<script src="/static/app.js"></script>
+```
+
+---
+
+### 2.2 `PipecatClient` と `WebSocketTransport` の初期化と接続
 
 ```javascript
-let ws = null;
+const { PipecatClient, WebSocketTransport, TransportState } = window.Pipecat;
 
-function connectWebSocket() {
-  // WebUI ページが https: の場合は wss:, http: の場合は ws: を選択
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+// 1. WebSocket サーバー URL の設定
+const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+const wsUrl = `${protocol}//${window.location.host}/ws`;
+// ※ 別サーバーの場合は 'wss://192.168.1.8/ws' などを指定
 
-  // 【パターン A】WebUI と音声認識サーバーが同じアドレスの場合
-  const wsUrl = `${protocol}//${window.location.host}/ws`;
+// 2. Transport インスタンスの作成
+const transport = new WebSocketTransport({
+  wsUrl: wsUrl,
+  recorderSampleRate: 16000
+});
 
-  // 【パターン B】音声認識サーバーが別のアドレス・IP・ポートの場合
-  // const wsUrl = 'wss://192.168.1.8/ws'; // または 'wss://speech-server.example.com/ws'
-
-  ws = new WebSocket(wsUrl);
-
-  ws.onopen = () => {
-    console.log('WebSocket 接続成功');
-  };
-
-  ws.onmessage = (event) => {
-    try {
-      const data = JSON.parse(event.data);
-      if (data.type === 'transcription') {
-        // 文字起こしテキストの受信処理
-        handleTranscription(data.text, data.is_final);
-      }
-    } catch (err) {
-      console.error('メッセージ解析エラー:', err);
+// 3. PipecatClient インスタンスの作成とコールバック登録
+const pcClient = new PipecatClient({
+  transport: transport,
+  enableMic: true,
+  callbacks: {
+    onTransportStateChanged: (state) => {
+      console.log('[PipecatClient] State:', state);
+      // 'connecting' | 'connected' | 'ready' | 'disconnected' | 'error'
+    },
+    onConnected: () => {
+      console.log('[PipecatClient] サーバーへ接続しました');
+    },
+    onDisconnected: () => {
+      console.log('[PipecatClient] 切断されました');
+    },
+    onTranscription: (data) => {
+      // 文字起こしデータの受信 ({ text, is_final })
+      handleTranscription(data.text, data.is_final);
+    },
+    onError: (err) => {
+      console.error('[PipecatClient] エラー:', err);
     }
-  };
-
-  ws.onclose = () => {
-    console.log('WebSocket 切断');
-    // 必要に応じて自動再接続
-    setTimeout(connectWebSocket, 3000);
-  };
-}
-```
-
----
-
-### 2.2 PCM16 フォーマット変換処理 (`convertFloat32ToInt16`)
-
-Web Audio API (`Float32Array`) から得られる音声を、Whisper STT が受け取る 16kHz 16-bit PCM (`Int16Array`) バイナリへ変換します。
-
-```javascript
-function convertFloat32ToInt16(float32Array) {
-  const int16Array = new Int16Array(float32Array.length);
-  for (let i = 0; i < float32Array.length; i++) {
-    const s = Math.max(-1, Math.min(1, float32Array[i]));
-    int16Array[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
   }
-  return int16Array;
+});
+
+// 4. サーバーへ接続
+async function init() {
+  try {
+    await pcClient.connect();
+  } catch (err) {
+    console.error('接続失敗:', err);
+  }
 }
+init();
 ```
 
 ---
 
-### 2.3 録音開始・停止処理 (`startRecording` / `stopRecording`)
-
-マイク入力を開始し、リアルタイムに WebSocket へ音声バイナリを流し込みます。
+### 2.3 録音開始・停止コントロール
 
 ```javascript
-let audioContext = null;
-let mediaStream = null;
-let scriptProcessor = null;
-let isRecording = false;
-
 // 録音開始
 async function startRecording() {
   try {
-    // 16kHz サンプリングレートで AudioContext を作成
-    audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-    
-    // マイクデバイスへのアクセス要求 (HTTPS または localhost が必須)
-    mediaStream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        sampleRate: 16000,
-        echoCancellation: true,
-        noiseSuppression: true
-      }
-    });
-
-    const sourceNode = audioContext.createMediaStreamSource(mediaStream);
-    scriptProcessor = audioContext.createScriptProcessor(4096, 1, 1);
-
-    // バッファごとの音声データを処理・送信
-    scriptProcessor.onaudioprocess = (event) => {
-      if (!isRecording || !ws || ws.readyState !== WebSocket.OPEN) return;
-      const inputData = event.inputBuffer.getChannelData(0);
-      const pcm16 = convertFloat32ToInt16(inputData);
-      
-      // WebSocket へバイナリ PCM データを送信
-      ws.send(pcm16.buffer);
-    };
-
-    sourceNode.connect(scriptProcessor);
-    scriptProcessor.connect(audioContext.destination);
-
-    isRecording = true;
+    await pcClient.startMic();
     console.log('録音開始');
   } catch (err) {
     console.error('マイクアクセス失敗:', err);
-    alert('マイクが許可されませんでした: ' + err.message);
   }
 }
 
 // 録音停止
 function stopRecording() {
-  isRecording = false;
-
-  if (scriptProcessor) {
-    scriptProcessor.disconnect();
-    scriptProcessor = null;
-  }
-
-  if (mediaStream) {
-    mediaStream.getTracks().forEach(track => track.stop());
-    mediaStream = null;
-  }
-
-  if (audioContext) {
-    audioContext.close();
-    audioContext = null;
-  }
-
+  pcClient.stopMic();
   console.log('録音停止');
 }
 ```
 
 ---
 
-### 2.4 認識テキスト描画 & 自動停止処理 (`handleTranscription`)
-
-サーバーから送られてくる `data.text` と `data.is_final`（確定フラグ）を安全に DOM 描画します。
+### 2.4 認識テキスト描画処理 (`handleTranscription`)
 
 ```javascript
 let currentInterimElement = null;
@@ -167,24 +114,20 @@ function handleTranscription(text, isFinal) {
   const container = document.getElementById('results-container');
 
   if (isFinal) {
-    // 途中経過表示があれば消去
     if (currentInterimElement) {
       currentInterimElement.remove();
       currentInterimElement = null;
     }
 
-    // 確定テキストを安全に DOM 追加 (textContent 使用)
     const item = document.createElement('div');
     item.textContent = text;
     container.appendChild(item);
 
-    // オプション: 「最初の認識完了で自動停止」チェックが入っている場合
-    const autoStopToggle = document.getElementById('auto-stop-toggle');
-    if (autoStopToggle && autoStopToggle.checked && isRecording) {
+    // オプション: 最初の認識完了で自動停止する場合
+    if (pcClient.isMicActive) {
       stopRecording();
     }
   } else {
-    // 途中経過テキストのリアルタイム更新
     if (!currentInterimElement) {
       currentInterimElement = document.createElement('div');
       currentInterimElement.style.color = '#818cf8';
@@ -200,7 +143,7 @@ function handleTranscription(text, isFinal) {
 ## 3. 別サーバー (Cross-Origin) 構成の場合のまとめ
 
 - **別のアドレスに接続する場合**:
-  `connectWebSocket()` 内の `const wsUrl = 'wss://<対象サーバーのIPまたはドメイン>/ws';` のように書き換えるだけでそのまま動作します。
+  `WebSocketTransport` の `wsUrl` に `'wss://<対象サーバーのIPまたはドメイン>/ws'` を指定します。
 - **CORS について**:
   WebSocket (`wss://`) 通信はブラウザの CORS ブロックを受けないため、WebUI とサーバーの場所が異なっていても問題なく接続できます。
 - **HTTPS 制約について**:

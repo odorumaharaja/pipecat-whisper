@@ -1,4 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
+  const { PipecatClient, WebSocketTransport, TransportState } = window.Pipecat;
+
   // DOM Elements
   const statusBadge = document.getElementById('status-badge');
   const statusText = document.getElementById('status-text');
@@ -27,17 +29,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // State Variables
-  let ws = null;
-  let audioContext = null;
-  let mediaStream = null;
-  let scriptProcessor = null;
-  let analyserNode = null;
-  let animationFrameId = null;
-  let isRecording = false;
-  let currentInterimElement = null;
-
-  // Initialize Canvas Size
+  // Canvas Sizing
   function resizeCanvas() {
     canvas.width = canvas.parentElement.clientWidth;
     canvas.height = canvas.parentElement.clientHeight;
@@ -45,163 +37,130 @@ document.addEventListener('DOMContentLoaded', () => {
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
 
-  // Connect to WebSocket Server
-  function connectWebSocket() {
-    updateStatus('connecting', '接続中...');
-    micToggle.disabled = true;
+  let animationFrameId = null;
+  let currentInterimElement = null;
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws`;
-
-    ws = new WebSocket(wsUrl);
-
-    ws.onopen = () => {
-      updateStatus('online', 'オンライン');
-      micToggle.disabled = false;
-      instructionText.textContent = '「録音開始」ボタンを押して発話してください';
-    };
-
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.type === 'transcription') {
-          handleTranscription(data.text, data.is_final);
-        } else if (data.type === 'status') {
-          console.log('Server status:', data.message);
-        }
-      } catch (err) {
-        console.error('Failed to parse WebSocket message:', err);
-      }
-    };
-
-    ws.onerror = (err) => {
-      console.error('WebSocket Error:', err);
-      updateStatus('offline', '接続エラー');
-      micToggle.disabled = true;
-    };
-
-    ws.onclose = () => {
-      updateStatus('offline', '未接続');
-      micToggle.disabled = true;
-      if (isRecording) {
-        stopRecording();
-      }
-      // Retry connection after 3 seconds
-      setTimeout(connectWebSocket, 3000);
-    };
-  }
-
-  // Update Status Badge UI
-  function updateStatus(state, text) {
+  // Update Status UI according to Pipecat TransportState
+  function updateStatus(state) {
     statusBadge.className = 'badge';
-    if (state === 'offline') statusBadge.classList.add('badge-offline');
-    else if (state === 'connecting') statusBadge.classList.add('badge-connecting');
-    else if (state === 'online') statusBadge.classList.add('badge-online');
-    else if (state === 'recording') statusBadge.classList.add('badge-recording');
-
-    statusText.textContent = text;
+    switch (state) {
+      case TransportState.CONNECTING:
+        statusBadge.classList.add('badge-connecting');
+        statusText.textContent = '接続中...';
+        micToggle.disabled = true;
+        break;
+      case TransportState.CONNECTED:
+      case TransportState.READY:
+        if (pcClient && pcClient.isMicActive) {
+          statusBadge.classList.add('badge-recording');
+          statusText.textContent = '録音中';
+        } else {
+          statusBadge.classList.add('badge-online');
+          statusText.textContent = 'オンライン';
+        }
+        micToggle.disabled = false;
+        instructionText.textContent = pcClient && pcClient.isMicActive
+          ? 'マイクに入力中... 発話が終わると自動的に認識されます'
+          : '「録音開始」ボタンを押して発話してください';
+        break;
+      case TransportState.DISCONNECTED:
+        statusBadge.classList.add('badge-offline');
+        statusText.textContent = '未接続';
+        micToggle.disabled = true;
+        break;
+      case TransportState.ERROR:
+        statusBadge.classList.add('badge-offline');
+        statusText.textContent = '接続エラー';
+        micToggle.disabled = true;
+        break;
+    }
   }
 
-  // Start Audio Recording and Streaming
+  // Construct Pipecat Client with WebSocketTransport
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const wsUrl = `${protocol}//${window.location.host}/ws`;
+
+  const transport = new WebSocketTransport({
+    wsUrl: wsUrl,
+    recorderSampleRate: 16000
+  });
+
+  const pcClient = new PipecatClient({
+    transport: transport,
+    enableMic: true,
+    callbacks: {
+      onTransportStateChanged: (state) => {
+        updateStatus(state);
+      },
+      onConnected: () => {
+        console.log('[PipecatClient] Connected to bot server');
+      },
+      onDisconnected: () => {
+        console.log('[PipecatClient] Disconnected');
+        if (pcClient.isMicActive) {
+          stopRecording();
+        }
+        // Auto-reconnect after 3 seconds
+        setTimeout(initConnection, 3000);
+      },
+      onTranscription: (data) => {
+        handleTranscription(data.text, data.is_final);
+      },
+      onError: (err) => {
+        console.error('[PipecatClient] Error:', err);
+      }
+    }
+  });
+
+  async function initConnection() {
+    try {
+      updateStatus(TransportState.CONNECTING);
+      await pcClient.connect();
+    } catch (err) {
+      console.error('Failed to connect Pipecat client:', err);
+    }
+  }
+
   async function startRecording() {
     try {
-      audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-      mediaStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          sampleRate: 16000,
-          echoCancellation: true,
-          noiseSuppression: true
-        }
-      });
-
-      const sourceNode = audioContext.createMediaStreamSource(mediaStream);
-      analyserNode = audioContext.createAnalyser();
-      analyserNode.fftSize = 256;
-      sourceNode.connect(analyserNode);
-
-      // ScriptProcessorNode for buffer handling (16kHz 16-bit PCM)
-      const bufferSize = 4096;
-      scriptProcessor = audioContext.createScriptProcessor(bufferSize, 1, 1);
-
-      scriptProcessor.onaudioprocess = (event) => {
-        if (!isRecording || !ws || ws.readyState !== WebSocket.OPEN) return;
-        const inputData = event.inputBuffer.getChannelData(0);
-        const pcm16 = convertFloat32ToInt16(inputData);
-        ws.send(pcm16.buffer);
-      };
-
-      sourceNode.connect(scriptProcessor);
-      scriptProcessor.connect(audioContext.destination);
-
-      isRecording = true;
+      await pcClient.startMic();
       micToggle.classList.add('recording');
       micIconOff.classList.add('hidden');
       micIconOn.classList.remove('hidden');
       micBtnLabel.textContent = '停止';
-      instructionText.textContent = 'マイクに入力中... 発話が終わると自動的に認識されます';
-      updateStatus('recording', '録音中');
-
+      updateStatus(TransportState.READY);
       drawWaveform();
     } catch (err) {
-      console.error('Failed to start recording:', err);
+      console.error('Failed to start mic:', err);
       alert('マイクへのアクセス許可が得られませんでした: ' + err.message);
     }
   }
 
-  // Stop Audio Recording
   function stopRecording() {
-    isRecording = false;
+    pcClient.stopMic();
 
     if (animationFrameId) {
       cancelAnimationFrame(animationFrameId);
       animationFrameId = null;
     }
 
-    if (scriptProcessor) {
-      scriptProcessor.disconnect();
-      scriptProcessor = null;
-    }
-
-    if (mediaStream) {
-      mediaStream.getTracks().forEach(track => track.stop());
-      mediaStream = null;
-    }
-
-    if (audioContext) {
-      audioContext.close();
-      audioContext = null;
-    }
-
     micToggle.classList.remove('recording');
     micIconOff.classList.remove('hidden');
     micIconOn.classList.add('hidden');
     micBtnLabel.textContent = '録音開始';
-    instructionText.textContent = 'ボタンを押してマイク入力を開始してください';
-    updateStatus('online', 'オンライン');
-
+    updateStatus(TransportState.READY);
     clearWaveformCanvas();
   }
 
-  // Convert Float32Array to Int16Array PCM
-  function convertFloat32ToInt16(float32Array) {
-    const int16Array = new Int16Array(float32Array.length);
-    for (let i = 0; i < float32Array.length; i++) {
-      const s = Math.max(-1, Math.min(1, float32Array[i]));
-      int16Array[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-    }
-    return int16Array;
-  }
-
-  // Draw Audio Waveform Visualization
   function drawWaveform() {
-    if (!isRecording || !analyserNode) return;
+    const analyser = pcClient.analyserNode;
+    if (!pcClient.isMicActive || !analyser) return;
 
     animationFrameId = requestAnimationFrame(drawWaveform);
 
-    const bufferLength = analyserNode.frequencyBinCount;
+    const bufferLength = analyser.frequencyBinCount;
     const dataArray = new Uint8Array(bufferLength);
-    analyserNode.getByteTimeDomainData(dataArray);
+    analyser.getByteTimeDomainData(dataArray);
 
     canvasCtx.fillStyle = 'rgba(15, 23, 42, 0.4)';
     canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
@@ -235,17 +194,14 @@ document.addEventListener('DOMContentLoaded', () => {
     canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
   }
 
-  // Securely Handle Transcription Display (No innerHTML used)
   function handleTranscription(text, isFinal) {
     if (!text || text.trim() === '') return;
 
-    // Remove placeholder on first message
     if (placeholderText && placeholderText.parentElement) {
       placeholderText.remove();
     }
 
     if (isFinal) {
-      // If there was an interim element, remove it
       if (currentInterimElement) {
         currentInterimElement.remove();
         currentInterimElement = null;
@@ -265,16 +221,12 @@ document.addEventListener('DOMContentLoaded', () => {
       itemDiv.appendChild(timeSpan);
       itemDiv.appendChild(textSpan);
       transcriptionContainer.appendChild(itemDiv);
-
-      // Auto-scroll to bottom
       transcriptionContainer.scrollTop = transcriptionContainer.scrollHeight;
 
-      // Auto-stop recording if option is enabled
-      if (autoStopToggle && autoStopToggle.checked && isRecording) {
+      if (autoStopToggle && autoStopToggle.checked && pcClient.isMicActive) {
         stopRecording();
       }
     } else {
-      // Interim transcription
       if (!currentInterimElement) {
         currentInterimElement = document.createElement('div');
         currentInterimElement.className = 'transcription-item';
@@ -294,16 +246,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Toggle Button Event Listener
+  // Mic Button Listener
   micToggle.addEventListener('click', () => {
-    if (isRecording) {
+    if (pcClient.isMicActive) {
       stopRecording();
     } else {
       startRecording();
     }
   });
 
-  // Clear Button Event Listener
+  // Clear Button Listener
   clearBtn.addEventListener('click', () => {
     transcriptionContainer.replaceChildren();
     currentInterimElement = null;
@@ -315,7 +267,7 @@ document.addEventListener('DOMContentLoaded', () => {
     transcriptionContainer.appendChild(newPlaceholder);
   });
 
-  // Copy Button Event Listener
+  // Copy Button Listener
   copyBtn.addEventListener('click', () => {
     const finalElements = transcriptionContainer.querySelectorAll('.final-text');
     const texts = Array.from(finalElements).map(el => el.textContent);
@@ -323,7 +275,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const fullText = texts.join('\n');
     navigator.clipboard.writeText(fullText).then(() => {
-      const originalText = copyBtn.textContent;
       copyBtn.textContent = 'コピー完了!';
       setTimeout(() => {
         copyBtn.replaceChildren();
@@ -356,6 +307,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Start WebSocket Connection
-  connectWebSocket();
+  // Initialize Connection
+  initConnection();
 });
