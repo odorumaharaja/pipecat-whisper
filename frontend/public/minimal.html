@@ -45,7 +45,7 @@
 
       // WebSocket URL Auto-detection
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws`;
+      const wsUrl = `${protocol}//${window.location.host}/api/pipecat/ws`;
 
       // 1. Initialize WebSocketTransport
       const transport = new WebSocketTransport({

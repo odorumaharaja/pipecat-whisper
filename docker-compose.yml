@@ -1,9 +1,11 @@
 services:
   nginx:
-    build: ./nginx
+    image: nginx:alpine
     container_name: pipecat-nginx
     ports:
       - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - frontend
       - pipecat
@@ -12,18 +14,14 @@ services:
   frontend:
     build: ./frontend
     container_name: pipecat-frontend
-    ports:
-      - "3000:3000"
     restart: unless-stopped
 
   pipecat:
     build: ./backends/pipecat
     container_name: pipecat-backend
-    ports:
-      - "7860:7860"
     environment:
       - HOST=0.0.0.0
-      - PORT=7860
+      - PORT=8000
       - WHISPER_MODEL=${WHISPER_MODEL:-turbo}
       - WHISPER_DEVICE=${WHISPER_DEVICE:-cuda}
       - WHISPER_COMPUTE_TYPE=${WHISPER_COMPUTE_TYPE:-float16}

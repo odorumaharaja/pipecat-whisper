@@ -16,7 +16,6 @@ project-root/
 │   ├── stop.sh              # docker compose down
 │   └── clean.sh             # キャッシュ・不要ボリュームの削除
 ├── nginx/                   # Nginx リバースプロキシ (ポート 80)
-│   ├── Dockerfile
 │   └── nginx.conf           # ルーティング (API Gateway, WebSocket プロキシ)
 ├── frontend/                # フロントエンド (Node.js + Express)
 │   ├── Dockerfile
@@ -29,20 +28,19 @@ project-root/
 │       ├── app.js
 │       └── pipecat-client.js
 └── backends/
-    └── pipecat/             # FastAPI + Pipecat バックエンド (ポート 7860)
+    └── pipecat/             # FastAPI + Pipecat バックエンド (内部ポート 7860)
         ├── Dockerfile
         ├── pyproject.toml
         ├── uv.lock
         └── src/
-            └── server.py    # 音声パイプライン & STT 処理
+            └── server.py    # 音声パイプライン & WebSocket/API (Web配信なし)
 ```
 
 ### アーキテクチャのポイント
 
 1. **Nginx リバースプロキシ (API Gateway)**:
-   - ポート `80` が唯一のエントリポイントとなります。
-   - `/ws` へのアクセスは `backends/pipecat` の WebSocket パイプラインへ転送されます。
-   - `/api/pipecat/` へのアクセスは `backends/pipecat` の REST API へルーティングされます。
+   - ホストに公開される唯一のエントリポイント（ポート `80`）です。コンテナ間通信のセキュリティと役割分担を明確化するため、フロントエンドとバックエンドのポートは外部に公開されていません。
+   - `/api/<backend_name>/` へのアクセスは、該当するコンテナの内部ポート `8000` に動的にルーティングされます（例: `/api/pipecat/ws` は `pipecat` コンテナへ自動転送）。これにより、バックエンドが増えても Nginx の設定変更が不要です。
    - その他のリクエスト (`/`) は `frontend` コンテナ (Node.js/Express) へプロキシされます。
 2. **フロントエンド (Node.js / npm)**:
    - 静的アセット配信およびフロントエンド用サーバーとして独立。

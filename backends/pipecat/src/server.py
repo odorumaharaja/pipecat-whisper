@@ -9,8 +9,6 @@ os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 import uvicorn
 
 # Pipecat Imports
@@ -43,14 +41,6 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("pipecat-whisper-server")
 
 app = FastAPI(title="Pipecat + Faster-Whisper WebUI STT")
-
-# Directory setup
-BASE_DIR = Path(__file__).resolve().parent
-STATIC_DIR = BASE_DIR / "static"
-
-# Mount static files conditionally if static directory exists
-if STATIC_DIR.exists():
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 class RawAudioFrameSerializer(FrameSerializer):
@@ -121,22 +111,6 @@ class TranscriptionForwarder(FrameProcessor):
 @app.get("/health")
 async def health_check():
     return {"status": "ok", "service": "pipecat-backend"}
-
-
-@app.get("/")
-async def get_index():
-    index_file = STATIC_DIR / "index.html"
-    if index_file.exists():
-        return FileResponse(index_file)
-    return {"status": "ok", "service": "pipecat-backend", "message": "Pipecat Whisper backend is running"}
-
-
-@app.get("/minimal")
-async def get_minimal():
-    minimal_file = STATIC_DIR / "minimal.html"
-    if minimal_file.exists():
-        return FileResponse(minimal_file)
-    return {"status": "ok", "service": "pipecat-backend", "message": "Pipecat Whisper backend is running"}
 
 
 

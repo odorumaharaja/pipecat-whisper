@@ -68,7 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Construct Pipecat Client with WebSocketTransport
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const wsUrl = `${protocol}//${window.location.host}/ws`;
+  const wsUrl = `${protocol}//${window.location.host}/api/pipecat/ws`;
 
   const transport = new WebSocketTransport({
     wsUrl: wsUrl,
