@@ -19,3 +19,11 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 ### Docker コンテナとして実行する場合
 
 ルートディレクトリの `docker-compose.yml` または `scripts/run.sh` を利用してください。
+
+## テストの実行
+
+単体テストには `pytest` と `httpx` を使用します。開発環境（ローカルまたはコンテナ内）で以下のコマンドを実行してテストを行うことができます。
+
+```bash
+uv run pytest
+```
