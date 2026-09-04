@@ -122,6 +122,12 @@ async def get_index():
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/minimal")
+async def get_minimal():
+    return FileResponse(STATIC_DIR / "minimal.html")
+
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()

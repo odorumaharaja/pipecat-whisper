@@ -7,15 +7,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const micToggle = document.getElementById('mic-toggle');
   const micIconOff = document.getElementById('mic-icon-off');
   const micIconOn = document.getElementById('mic-icon-on');
-  const micBtnLabel = document.getElementById('mic-btn-label');
   const instructionText = document.getElementById('instruction-text');
   const transcriptionContainer = document.getElementById('transcription-container');
   const placeholderText = document.getElementById('placeholder-text');
   const clearBtn = document.getElementById('clear-btn');
   const copyBtn = document.getElementById('copy-btn');
-  const canvas = document.getElementById('waveform-canvas');
-  const canvasCtx = canvas.getContext('2d');
   const autoStopToggle = document.getElementById('auto-stop-toggle');
+  const volumeBars = document.querySelectorAll('.volume-meter .v-bar');
 
   // Load saved auto-stop setting
   const savedAutoStop = localStorage.getItem('auto_stop_first_transcription');
@@ -28,14 +26,6 @@ document.addEventListener('DOMContentLoaded', () => {
       localStorage.setItem('auto_stop_first_transcription', autoStopToggle.checked);
     });
   }
-
-  // Canvas Sizing
-  function resizeCanvas() {
-    canvas.width = canvas.parentElement.clientWidth;
-    canvas.height = canvas.parentElement.clientHeight;
-  }
-  resizeCanvas();
-  window.addEventListener('resize', resizeCanvas);
 
   let animationFrameId = null;
   let currentInterimElement = null;
@@ -61,7 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
         micToggle.disabled = false;
         instructionText.textContent = pcClient && pcClient.isMicActive
           ? 'マイクに入力中... 発話が終わると自動的に認識されます'
-          : '「録音開始」ボタンを押して発話してください';
+          : 'マイクボタンを押して発話を開始してください';
         break;
       case TransportState.DISCONNECTED:
         statusBadge.classList.add('badge-offline');
@@ -127,9 +117,8 @@ document.addEventListener('DOMContentLoaded', () => {
       micToggle.classList.add('recording');
       micIconOff.classList.add('hidden');
       micIconOn.classList.remove('hidden');
-      micBtnLabel.textContent = '停止';
       updateStatus(TransportState.READY);
-      drawWaveform();
+      updateVolumeMeter();
     } catch (err) {
       console.error('Failed to start mic:', err);
       alert('マイクへのアクセス許可が得られませんでした: ' + err.message);
@@ -147,51 +136,47 @@ document.addEventListener('DOMContentLoaded', () => {
     micToggle.classList.remove('recording');
     micIconOff.classList.remove('hidden');
     micIconOn.classList.add('hidden');
-    micBtnLabel.textContent = '録音開始';
     updateStatus(TransportState.READY);
-    clearWaveformCanvas();
+    resetVolumeMeter();
   }
 
-  function drawWaveform() {
+  function updateVolumeMeter() {
     const analyser = pcClient.analyserNode;
-    if (!pcClient.isMicActive || !analyser) return;
+    if (!pcClient.isMicActive || !analyser) {
+      resetVolumeMeter();
+      return;
+    }
 
-    animationFrameId = requestAnimationFrame(drawWaveform);
+    animationFrameId = requestAnimationFrame(updateVolumeMeter);
 
     const bufferLength = analyser.frequencyBinCount;
     const dataArray = new Uint8Array(bufferLength);
-    analyser.getByteTimeDomainData(dataArray);
+    analyser.getByteFrequencyData(dataArray);
 
-    canvasCtx.fillStyle = 'rgba(15, 23, 42, 0.4)';
-    canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
+    const barCount = volumeBars.length;
+    const step = Math.max(1, Math.floor((bufferLength * 0.5) / barCount));
 
-    canvasCtx.lineWidth = 2;
-    canvasCtx.strokeStyle = '#6366f1';
-    canvasCtx.beginPath();
-
-    const sliceWidth = canvas.width * 1.0 / bufferLength;
-    let x = 0;
-
-    for (let i = 0; i < bufferLength; i++) {
-      const v = dataArray[i] / 128.0;
-      const y = v * canvas.height / 2;
-
-      if (i === 0) {
-        canvasCtx.moveTo(x, y);
-      } else {
-        canvasCtx.lineTo(x, y);
+    for (let i = 0; i < barCount; i++) {
+      let sum = 0;
+      const start = i * step;
+      for (let j = 0; j < step; j++) {
+        sum += dataArray[start + j] || 0;
       }
+      const avg = sum / step;
+      const maxHeight = 26;
+      const minHeight = 4;
+      const calculatedHeight = Math.min(maxHeight, Math.max(minHeight, (avg / 140.0) * maxHeight));
 
-      x += sliceWidth;
+      if (volumeBars[i]) {
+        volumeBars[i].style.height = `${calculatedHeight}px`;
+      }
     }
-
-    canvasCtx.lineTo(canvas.width, canvas.height / 2);
-    canvasCtx.stroke();
   }
 
-  function clearWaveformCanvas() {
-    canvasCtx.fillStyle = 'rgba(15, 23, 42, 1)';
-    canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
+  function resetVolumeMeter() {
+    volumeBars.forEach((bar) => {
+      bar.style.height = '4px';
+    });
   }
 
   function handleTranscription(text, isFinal) {

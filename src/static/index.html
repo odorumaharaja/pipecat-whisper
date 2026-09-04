@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pipecat + Faster-Whisper リアルタイム音声認識</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=3">
 </head>
 <body>
   <div class="background-glow"></div>
@@ -18,7 +18,7 @@
             <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
             <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
             <line x1="12" y1="19" x2="12" y2="22"/>
-          </line>
+          </svg>
         </div>
         <div>
           <h1 class="app-title">Pipecat Whisper Live STT</h1>
@@ -35,12 +35,8 @@
 
     <!-- Main Content -->
     <main class="main-content">
-      <!-- Control & Visualizer Card -->
+      <!-- Control Card -->
       <section class="card control-card">
-        <div class="visualizer-container">
-          <canvas id="waveform-canvas" width="600" height="100"></canvas>
-        </div>
-
         <div class="mic-button-container">
           <button id="mic-toggle" class="mic-button" disabled aria-label="マイク切り替え">
             <div class="mic-icon-wrapper">
@@ -53,12 +49,18 @@
               <svg id="mic-icon-on" class="mic-icon hidden" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
                 <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-                <line x1="12" y1="19" x2="12" y2="22"/>
+                <line x1="12" y1="19" x2="12" y2="22"></line>
               </svg>
+              <div id="volume-meter" class="volume-meter">
+                <span class="v-bar"></span>
+                <span class="v-bar"></span>
+                <span class="v-bar"></span>
+                <span class="v-bar"></span>
+              </div>
             </div>
-            <span id="mic-btn-label">録音開始</span>
           </button>
-        <p id="instruction-text" class="instruction">ボタンを押してマイク入力を開始してください</p>
+        </div>
+        <p id="instruction-text" class="instruction">マイクボタンを押して発話を開始してください</p>
 
         <div class="options-container">
           <label class="auto-stop-label" for="auto-stop-toggle">
@@ -106,6 +108,6 @@
   </div>
 
   <script src="/static/pipecat-client.js"></script>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=3"></script>
 </body>
 </html>
