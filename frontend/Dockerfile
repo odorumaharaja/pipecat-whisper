@@ -2,16 +2,18 @@ FROM node:20-alpine
 
 WORKDIR /app
 
-# Copy dependency manifests
 COPY package*.json ./
 
-# Install production dependencies
-RUN npm install --omit=dev --no-audit --no-fund
+# Install all dependencies for build
+RUN npm install --no-audit --no-fund
 
-# Copy application files
 COPY . .
+
+# Build the React app
+RUN npm run build
 
 ENV PORT=3000
 EXPOSE 3000
 
-CMD ["npm", "start"]
+# Serve the static build folder
+CMD ["npx", "serve", "-s", "dist", "-l", "tcp://0.0.0.0:3000"]
