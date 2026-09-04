@@ -1,23 +1,24 @@
 services:
-  https-portal:
-    image: steveltn/https-portal:1
-    container_name: https-portal
+  nginx:
+    build: ./nginx
+    container_name: pipecat-nginx
     ports:
       - "80:80"
-      - "443:443"
-    environment:
-      DOMAINS: "${DOMAINS:-hogehoge.local -> http://pipecat-whisper-app:7860, 192.168.1.100 -> http://pipecat-whisper-app:7860, localhost -> http://pipecat-whisper-app:7860}"
-      STAGE: "${STAGE:-local}"
-      WEBSOCKET: "true"
-    volumes:
-      - https-portal-data:/var/lib/https-portal
-    restart: unless-stopped
     depends_on:
-      - pipecat-whisper
+      - frontend
+      - pipecat
+    restart: unless-stopped
 
-  pipecat-whisper:
-    build: .
-    container_name: pipecat-whisper-app
+  frontend:
+    build: ./frontend
+    container_name: pipecat-frontend
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  pipecat:
+    build: ./backends/pipecat
+    container_name: pipecat-backend
     ports:
       - "7860:7860"
     environment:
@@ -31,7 +32,7 @@ services:
       - TRANSFORMERS_OFFLINE=1
     volumes:
       - ./models:/app/models
-      - ./src:/app/src
+      - ./backends/pipecat/src:/app/src
     deploy:
       resources:
         reservations:
@@ -40,6 +41,3 @@ services:
               count: all
               capabilities: [gpu]
     restart: unless-stopped
-
-volumes:
-  https-portal-data:
