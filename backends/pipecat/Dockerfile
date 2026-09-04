@@ -26,7 +26,7 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-cache
 
 # Copy application source code
-COPY src ./src
+COPY app ./app
 
 # Default environment variables for container runtime
 ENV HOST=0.0.0.0
@@ -38,8 +38,8 @@ ENV HF_HOME=/app/models
 ENV HF_HUB_OFFLINE=1
 ENV TRANSFORMERS_OFFLINE=1
 
-VOLUME ["/app/src"]
+VOLUME ["/app/app"]
 
 EXPOSE 7860
 
-CMD ["uv", "run", "python", "src/server.py"]
+CMD ["sh", "-c", "uv run uvicorn app.main:app --host ${HOST:-0.0.0.0} --port ${PORT:-8000}"]

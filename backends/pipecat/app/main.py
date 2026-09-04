@@ -193,14 +193,3 @@ async def websocket_endpoint(websocket: WebSocket):
         logger.error(f"Error during WebSocket pipeline execution: {e}", exc_info=True)
 
 
-if __name__ == "__main__":
-    # Security requirement: Default to 127.0.0.1 (localhost) for local execution,
-    # allow environment variable (e.g. HOST=0.0.0.0) for Docker container environments.
-    host = os.getenv("HOST", "127.0.0.1")
-    port = int(os.getenv("PORT", "7860"))
-    uvicorn.run(
-        app,
-        host=host,
-        port=port,
-        reload=False
-    )

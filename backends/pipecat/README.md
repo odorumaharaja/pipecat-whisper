@@ -12,8 +12,8 @@ Pipecat フレームワークと `faster-whisper` を使用し、ブラウザの
 # 依存関係の同期
 uv sync
 
-# サーバー起動 (デフォルト: http://127.0.0.1:7860)
-uv run python src/server.py
+# サーバー起動 (デフォルト: http://127.0.0.1:8000)
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 ### Docker コンテナとして実行する場合

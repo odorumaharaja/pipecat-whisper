@@ -30,7 +30,7 @@ services:
       - TRANSFORMERS_OFFLINE=1
     volumes:
       - ./models:/app/models
-      - ./backends/pipecat/src:/app/src
+      - ./backends/pipecat/app:/app/app
     deploy:
       resources:
         reservations:

@@ -1,6 +1,6 @@
 # 独自 WebUI へのリアルタイム音声認識機能 組み込みガイド (Pipecat JS Client SDK 準拠)
 
-本プロジェクトの [src/static/pipecat-client.js](file:///home/dmng/github/pipecat-whisper/src/static/pipecat-client.js)、[src/static/app.js](file:///home/dmng/github/pipecat-whisper/src/static/app.js)、および [src/server.py](file:///home/dmng/github/pipecat-whisper/src/server.py) の実装をベースに、公式 [Pipecat JS SDK](https://docs.pipecat.ai/api-reference/client/js/overview) 準拠の構成で独自の WebUI や外部 Web ページにリアルタイム音声認識機能を組み込む方法のガイドです。
+本プロジェクトの [src/static/pipecat-client.js](file:///home/dmng/github/pipecat-whisper/src/static/pipecat-client.js)、[src/static/app.js](file:///home/dmng/github/pipecat-whisper/src/static/app.js)、および [backends/pipecat/app/main.py](file:///home/dmng/github/pipecat-whisper/backends/pipecat/app/main.py) の実装をベースに、公式 [Pipecat JS SDK](https://docs.pipecat.ai/api-reference/client/js/overview) 準拠の構成で独自の WebUI や外部 Web ページにリアルタイム音声認識機能を組み込む方法のガイドです。
 
 ---
 
@@ -234,7 +234,7 @@ function handleTranscription(text, isFinal) {
 
 ---
 
-## 4. バックエンドサーバー構成の要件 ([src/server.py](file:///home/dmng/github/pipecat-whisper/src/server.py))
+## 4. バックエンドサーバー構成の要件 ([backends/pipecat/app/main.py](file:///home/dmng/github/pipecat-whisper/backends/pipecat/app/main.py))
 
 独自サーバーにパイプラインを構築する場合、以下の要素が必要です。
 
