@@ -14,6 +14,9 @@ services:
   frontend:
     build: ./frontend
     container_name: pipecat-frontend
+    volumes:
+      - frontend_node_modules:/app/node_modules
+      - frontend_dist:/app/dist
     restart: unless-stopped
 
   pipecat:
@@ -39,3 +42,7 @@ services:
               count: all
               capabilities: [gpu]
     restart: unless-stopped
+
+volumes:
+  frontend_node_modules:
+  frontend_dist:
